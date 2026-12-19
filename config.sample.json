@@ -1,0 +1,42 @@
+{
+  "defaults": {
+    "search_type": "book-sources",
+    "strategy": "max_views_valid",
+    "top_n": 3,
+    "scan_limit": 100,
+    "only_valid": true,
+    "exclude_keywords": [
+      "视频",
+      "套图",
+      "漫画",
+      "动漫",
+      "影视",
+      "图片"
+    ]
+  },
+  "request": {
+    "page_size": 100,
+    "concurrency": 4,
+    "timeout_sec": 15,
+    "delay_sec": 0.2,
+    "retries": 2
+  },
+  "output": {
+    "dir": "output",
+    "export_merged_json": true,
+    "merged_group_name": "Yiove精选"
+  },
+  "keywords": [
+    "示例站点A",
+    {
+      "keyword": "示例站点B",
+      "top_n": 2,
+      "strategy": "max_views_valid"
+    },
+    {
+      "keyword": "示例合集",
+      "search_type": "book-source-collections",
+      "top_n": 1
+    }
+  ]
+}

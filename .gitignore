@@ -1,0 +1,6 @@
+sonovel-windows
+config.json
+output/
+legado-yiove-sources.md
+__pycache__/
+*.pyc
