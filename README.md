@@ -32,7 +32,7 @@ python fetch_yiove_sources.py -c my_config.json
   - `scan_limit`：每个关键词最多扫描多少条候选再排序
   - `only_valid`：是否仅保留标为有效（`is_valid=true`）的书源
   - `exclude_keywords`：排除标题/描述包含这些词的条目（如视频、套图、漫画等）
-- `keywords`：关键词列表，支持简写字符串 `"示例站点A"` 或对象 `{"keyword": "示例站点B", "top_n": 2, "strategy": "latest_valid"}` 单独覆盖默认规则。
+- `keywords`：关键词列表，支持简写字符串 `"爱丽丝书屋"` 或对象 `{"keyword": "禁忌书屋", "top_n": 2, "strategy": "latest_valid"}` 单独覆盖默认规则。
 - `output`：
   - `export_merged_json`：`true` 时额外生成 `output/merged_legado.json`，把所有选中的直链拉下来去重合并成单个文件，可直接传手机「本地导入」Legado。
   - `merged_group_name`：合并时统一追加的 Legado 书源分组名。

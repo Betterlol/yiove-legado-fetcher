@@ -27,9 +27,9 @@
     "merged_group_name": "Yiove精选"
   },
   "keywords": [
-    "示例站点A",
+    "爱丽丝书屋",
     {
-      "keyword": "示例站点B",
+      "keyword": "禁忌书屋",
       "top_n": 2,
       "strategy": "max_views_valid"
     },
