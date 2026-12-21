@@ -40,7 +40,8 @@ python fetch_yiove_sources.py -c my_config.json
 - `keywords`：关键词列表，支持简写字符串 `"爱丽丝书屋"` 或对象 `{"keyword": "禁忌书屋", "strategy": "hybrid_valid", "latest_n": 2, "views_n": 1}` 单独覆盖默认规则。
 - `output`：
   - `export_merged_json`：`true` 时额外生成 `output/merged_legado.json`，把所有选中的直链拉下来去重合并成单个文件，可直接传手机「本地导入」Legado。
-  - `merged_group_name`：合并时统一追加的 Legado 书源分组名。
+  - `merged_group_name`：合并时统一设置的 Legado 书源分组名。
+  - `replace_group`：默认 `true`，直接**覆盖**原书源自带的杂乱分组，只保留 `merged_group_name` 这一个干净分组；设为 `false` 则保留原分组并在前面追加。
 
 ## 输出文件（`output/`）
 

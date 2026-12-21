@@ -25,7 +25,8 @@
   "output": {
     "dir": "output",
     "export_merged_json": true,
-    "merged_group_name": "Yiove精选"
+    "merged_group_name": "Yiove精选",
+    "replace_group": true
   },
   "keywords": [
     "爱丽丝书屋",

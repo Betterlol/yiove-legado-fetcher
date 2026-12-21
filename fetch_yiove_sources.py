@@ -222,6 +222,7 @@ def merge_legado_sources(
     retries: int,
     concurrency: int = 2,
     delay_sec: float = 0.5,
+    replace_group: bool = True,
 ) -> list[dict[str, Any]]:
     """并发拉取每个选中直链的实际书源 JSON，按原顺序去重合并成一个可直接导入 Legado 的数组。"""
     total = len(unique_records)
@@ -259,11 +260,14 @@ def merge_legado_sources(
             seen_source_urls.add(dedup_key)
 
             if group_name:
-                old_group = str(entry.get("bookSourceGroup") or "").strip()
-                groups = [g.strip() for g in old_group.split(",") if g.strip()] if old_group else []
-                if group_name not in groups:
-                    groups.insert(0, group_name)
-                entry["bookSourceGroup"] = ",".join(groups)
+                if replace_group:
+                    entry["bookSourceGroup"] = group_name
+                else:
+                    old_group = str(entry.get("bookSourceGroup") or "").strip()
+                    groups = [g.strip() for g in old_group.split(",") if g.strip()] if old_group else []
+                    if group_name not in groups:
+                        groups.insert(0, group_name)
+                    entry["bookSourceGroup"] = ",".join(groups)
 
             merged.append(entry)
 
@@ -424,6 +428,7 @@ def main() -> int:
 
     export_merged = bool(out_cfg.get("export_merged_json", True)) and not args.no_merge
     merged_group_name = str(out_cfg.get("merged_group_name") or "").strip()
+    replace_group = bool(out_cfg.get("replace_group", True))
 
     per_keyword_results: list[dict[str, Any]] = []
     unique_records: list[dict[str, Any]] = []
@@ -521,6 +526,7 @@ def main() -> int:
             retries=retries,
             concurrency=concurrency,
             delay_sec=delay_sec,
+            replace_group=replace_group,
         )
 
     write_outputs(out_dir, per_keyword_results, unique_records, merged_sources)
