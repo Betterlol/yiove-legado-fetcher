@@ -121,6 +121,19 @@ def is_excluded(item: dict[str, Any], exclude_keywords: list[str]) -> bool:
     return any(ex.lower() in haystack for ex in exclude_keywords if ex)
 
 
+def normalize_site_url(url: str | None) -> str:
+    raw = str(url or "").strip()
+    if not raw:
+        return ""
+    parsed = urllib.parse.urlsplit(raw)
+    if parsed.scheme and parsed.netloc:
+        path = parsed.path.rstrip("/")
+        return urllib.parse.urlunsplit(
+            (parsed.scheme.lower(), parsed.netloc.lower(), path, parsed.query, "")
+        )
+    return raw.rstrip("/").lower()
+
+
 def select_items(
     items: list[dict[str, Any]],
     strategy: str,
@@ -130,6 +143,7 @@ def select_items(
     min_views: int = 0,
     latest_n: int | None = None,
     views_n: int | None = None,
+    unique_by_url: bool = True,
 ) -> list[dict[str, Any]]:
     filtered: list[dict[str, Any]] = []
     for item in items:
@@ -141,20 +155,39 @@ def select_items(
             continue
         filtered.append(item)
 
+    def dedup_key(item: dict[str, Any]) -> str:
+        if unique_by_url:
+            norm = normalize_site_url(item.get("url"))
+            if norm:
+                return f"url:{norm}"
+        return f"id:{item['id']}"
+
+    def take_unique(candidates: list[dict[str, Any]], limit: int, seen_keys: set[str]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for item in candidates:
+            if len(out) >= limit:
+                break
+            key = dedup_key(item)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            out.append(item)
+        return out
+
     if strategy == "latest_valid":
         filtered.sort(
             key=lambda x: (float(x.get("create_time") or 0), int(x.get("view_total") or 0)),
             reverse=True,
         )
-        return filtered[:top_n]
+        return take_unique(filtered, top_n, set())
     if strategy == "max_views_valid":
         filtered.sort(
             key=lambda x: (int(x.get("view_total") or 0), float(x.get("create_time") or 0)),
             reverse=True,
         )
-        return filtered[:top_n]
+        return take_unique(filtered, top_n, set())
     if strategy == "hybrid_valid":
-        # 混合策略：优先取最新 latest_n 条 + 最高浏览 views_n 条（按 id 去重）
+        # 混合策略：优先取最新 latest_n 条 + 最高浏览 views_n 条（按 id/url 去重）
         if latest_n is None and views_n is None:
             l_count = math.ceil(top_n / 2)
             v_count = max(0, top_n - l_count)
@@ -173,30 +206,12 @@ def select_items(
             reverse=True,
         )
 
-        picked: list[dict[str, Any]] = []
-        picked_ids: set[str] = set()
-
-        for item in by_latest:
-            if len(picked) >= l_count:
-                break
-            item_id = str(item["id"])
-            if item_id not in picked_ids:
-                picked_ids.add(item_id)
-                picked.append(item)
-
-        added_views = 0
-        for item in by_views:
-            if added_views >= v_count:
-                break
-            item_id = str(item["id"])
-            if item_id not in picked_ids:
-                picked_ids.add(item_id)
-                picked.append(item)
-                added_views += 1
-
+        seen_keys: set[str] = set()
+        picked = take_unique(by_latest, l_count, seen_keys)
+        picked.extend(take_unique(by_views, v_count, seen_keys))
         return picked
     if strategy == "first_valid":
-        return filtered[:top_n]
+        return take_unique(filtered, top_n, set())
 
     raise ValueError(
         f"不支持的策略: {strategy}（可选: latest_valid / hybrid_valid / max_views_valid / first_valid）"
@@ -253,7 +268,7 @@ def merge_legado_sources(
         for entry in entries:
             if not isinstance(entry, dict):
                 continue
-            source_url = str(entry.get("bookSourceUrl") or "").strip()
+            source_url = normalize_site_url(entry.get("bookSourceUrl"))
             dedup_key = source_url or f"{entry.get('bookSourceName', '')}::{rec['import_url']}"
             if dedup_key in seen_source_urls:
                 continue
@@ -374,6 +389,7 @@ def normalize_query(entry: str | dict[str, Any], defaults: dict[str, Any]) -> di
         "latest_n": int(raw_latest_n) if raw_latest_n is not None else None,
         "views_n": int(raw_views_n) if raw_views_n is not None else None,
         "min_views": int(entry.get("min_views", defaults.get("min_views", 0))),
+        "unique_by_url": bool(entry.get("unique_by_url", defaults.get("unique_by_url", True))),
         "scan_limit": int(entry.get("scan_limit", defaults.get("scan_limit", 100))),
         "only_valid": bool(entry.get("only_valid", defaults.get("only_valid", True))),
         "exclude_keywords": list(
@@ -462,6 +478,7 @@ def main() -> int:
                 min_views=q["min_views"],
                 latest_n=q["latest_n"],
                 views_n=q["views_n"],
+                unique_by_url=q["unique_by_url"],
             )
         except Exception as exc:
             print(f"  ! 搜索失败: {exc}")

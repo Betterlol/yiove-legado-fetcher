@@ -34,6 +34,7 @@ python fetch_yiove_sources.py -c my_config.json
     - `first_valid`：保留搜索接口原始顺序取前 `top_n` 条有效源
   - `top_n`：每个关键词保留前 N 条（`hybrid_valid` 模式下可用 `latest_n`、`views_n` 精细控制）
   - `min_views`：最低浏览量过滤阈值（默认 `0` 不过滤）
+  - `unique_by_url`：默认 `true`，筛选 `top_n` 时自动按原站 `url` 去重，确保选出的多条源来自不同镜像域名、导入 Legado 后不会互相覆盖
   - `scan_limit`：每个关键词最多扫描多少条候选再排序
   - `only_valid`：是否仅保留标为有效（`is_valid=true`）的书源
   - `exclude_keywords`：排除标题/描述包含这些词的条目（如视频、套图、漫画等）

@@ -4,6 +4,7 @@
     "strategy": "latest_valid",
     "top_n": 3,
     "min_views": 0,
+    "unique_by_url": true,
     "scan_limit": 100,
     "only_valid": true,
     "exclude_keywords": [
