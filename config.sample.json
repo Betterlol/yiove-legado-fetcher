@@ -17,10 +17,10 @@
   },
   "request": {
     "page_size": 100,
-    "concurrency": 4,
+    "concurrency": 2,
     "timeout_sec": 15,
-    "delay_sec": 0.2,
-    "retries": 2
+    "delay_sec": 0.5,
+    "retries": 3
   },
   "output": {
     "dir": "output",

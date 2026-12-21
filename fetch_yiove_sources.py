@@ -44,7 +44,7 @@ def format_timestamp(ts: float | int | None) -> str:
     return datetime.fromtimestamp(val, tz=TZ_CN).strftime("%Y-%m-%d %H:%M")
 
 
-def http_get_json(url: str, timeout_sec: int = 15, retries: int = 2) -> Any:
+def http_get_json(url: str, timeout_sec: int = 15, retries: int = 3) -> Any:
     last_err: Exception | None = None
     for attempt in range(retries + 1):
         try:
@@ -52,10 +52,22 @@ def http_get_json(url: str, timeout_sec: int = 15, retries: int = 2) -> Any:
             with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
                 raw = resp.read().decode("utf-8")
                 return json.loads(raw)
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
+        except urllib.error.HTTPError as exc:
             last_err = exc
             if attempt < retries:
-                time.sleep(0.8 * (attempt + 1))
+                if exc.code == 429:
+                    retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                    try:
+                        wait_sec = float(retry_after) if retry_after else 3.0 * (attempt + 1)
+                    except ValueError:
+                        wait_sec = 3.0 * (attempt + 1)
+                    time.sleep(min(max(wait_sec, 2.0), 15.0))
+                else:
+                    time.sleep(1.0 * (attempt + 1))
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            last_err = exc
+            if attempt < retries:
+                time.sleep(1.0 * (attempt + 1))
     raise RuntimeError(f"请求失败 ({url}): {last_err}")
 
 
@@ -208,7 +220,8 @@ def merge_legado_sources(
     group_name: str,
     timeout_sec: int,
     retries: int,
-    concurrency: int = 4,
+    concurrency: int = 2,
+    delay_sec: float = 0.5,
 ) -> list[dict[str, Any]]:
     """并发拉取每个选中直链的实际书源 JSON，按原顺序去重合并成一个可直接导入 Legado 的数组。"""
     total = len(unique_records)
@@ -218,6 +231,8 @@ def merge_legado_sources(
         try:
             payload = http_get_json(rec["import_url"], timeout_sec=timeout_sec, retries=retries)
             print(f"  [合并 {idx}/{total}] 完成: {rec['name']}")
+            if delay_sec > 0:
+                time.sleep(delay_sec)
             return idx, rec, payload, None
         except Exception as exc:
             print(f"  [合并 {idx}/{total}] 失败({rec['name']}): {exc}")
@@ -398,10 +413,10 @@ def main() -> int:
     raw_keywords = cfg.get("keywords") or []
 
     page_size = int(req_cfg.get("page_size", 100))
-    concurrency = int(req_cfg.get("concurrency", 4))
+    concurrency = int(req_cfg.get("concurrency", 2))
     timeout_sec = int(req_cfg.get("timeout_sec", 15))
-    delay_sec = float(req_cfg.get("delay_sec", 0.2))
-    retries = int(req_cfg.get("retries", 2))
+    delay_sec = float(req_cfg.get("delay_sec", 0.5))
+    retries = int(req_cfg.get("retries", 3))
 
     out_dir = Path(out_cfg.get("dir", "output"))
     if not out_dir.is_absolute():
@@ -505,6 +520,7 @@ def main() -> int:
             timeout_sec=timeout_sec,
             retries=retries,
             concurrency=concurrency,
+            delay_sec=delay_sec,
         )
 
     write_outputs(out_dir, per_keyword_results, unique_records, merged_sources)
