@@ -2,8 +2,8 @@
 """
 Yiove 书源仓库自动化检索脚本
 根据 config.json 中的关键词配置，逐个查询 https://shuyuan-api.yiove.com/shuyuan/search，
-按策略（默认：最高浏览且有效，取前 N 条）筛选并导出导入 URL 列表、Markdown 报告，
-以及可选的合并后 Legado 单文件书源 JSON。
+按策略（默认：latest_valid 最新且有效，亦支持 hybrid_valid 混合 / max_views_valid / first_valid）
+筛选并导出导入 URL 列表、Markdown 报告，以及可选的合并后 Legado 单文件书源 JSON。
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import math
 import sys
 import time
 import urllib.error
@@ -114,31 +115,80 @@ def select_items(
     top_n: int,
     only_valid: bool,
     exclude_keywords: list[str],
+    min_views: int = 0,
+    latest_n: int | None = None,
+    views_n: int | None = None,
 ) -> list[dict[str, Any]]:
     filtered: list[dict[str, Any]] = []
     for item in items:
         if only_valid and "is_valid" in item and not item.get("is_valid"):
             continue
+        if min_views > 0 and int(item.get("view_total") or 0) < min_views:
+            continue
         if is_excluded(item, exclude_keywords):
             continue
         filtered.append(item)
 
+    if strategy == "latest_valid":
+        filtered.sort(
+            key=lambda x: (float(x.get("create_time") or 0), int(x.get("view_total") or 0)),
+            reverse=True,
+        )
+        return filtered[:top_n]
     if strategy == "max_views_valid":
         filtered.sort(
             key=lambda x: (int(x.get("view_total") or 0), float(x.get("create_time") or 0)),
             reverse=True,
         )
-    elif strategy == "latest_valid":
-        filtered.sort(
+        return filtered[:top_n]
+    if strategy == "hybrid_valid":
+        # 混合策略：优先取最新 latest_n 条 + 最高浏览 views_n 条（按 id 去重）
+        if latest_n is None and views_n is None:
+            l_count = math.ceil(top_n / 2)
+            v_count = max(0, top_n - l_count)
+        else:
+            l_count = max(0, int(latest_n or 0))
+            v_count = max(0, int(views_n or 0))
+
+        by_latest = sorted(
+            filtered,
             key=lambda x: (float(x.get("create_time") or 0), int(x.get("view_total") or 0)),
             reverse=True,
         )
-    elif strategy == "first_valid":
-        pass
-    else:
-        raise ValueError(f"不支持的策略: {strategy}（可选: max_views_valid / first_valid / latest_valid）")
+        by_views = sorted(
+            filtered,
+            key=lambda x: (int(x.get("view_total") or 0), float(x.get("create_time") or 0)),
+            reverse=True,
+        )
 
-    return filtered[:top_n]
+        picked: list[dict[str, Any]] = []
+        picked_ids: set[str] = set()
+
+        for item in by_latest:
+            if len(picked) >= l_count:
+                break
+            item_id = str(item["id"])
+            if item_id not in picked_ids:
+                picked_ids.add(item_id)
+                picked.append(item)
+
+        added_views = 0
+        for item in by_views:
+            if added_views >= v_count:
+                break
+            item_id = str(item["id"])
+            if item_id not in picked_ids:
+                picked_ids.add(item_id)
+                picked.append(item)
+                added_views += 1
+
+        return picked
+    if strategy == "first_valid":
+        return filtered[:top_n]
+
+    raise ValueError(
+        f"不支持的策略: {strategy}（可选: latest_valid / hybrid_valid / max_views_valid / first_valid）"
+    )
 
 
 def build_links(item_id: str, search_type: str) -> tuple[str, str]:
@@ -295,12 +345,17 @@ def normalize_query(entry: str | dict[str, Any], defaults: dict[str, Any]) -> di
     keyword = str(entry.get("keyword") or "").strip()
     if not keyword:
         raise ValueError(f"关键词配置项缺少 keyword: {entry}")
+    raw_latest_n = entry.get("latest_n", defaults.get("latest_n"))
+    raw_views_n = entry.get("views_n", defaults.get("views_n"))
     return {
         "keyword": keyword,
         "search_type": entry.get("search_type", defaults.get("search_type", "book-sources")),
-        "strategy": entry.get("strategy", defaults.get("strategy", "max_views_valid")),
+        "strategy": entry.get("strategy", defaults.get("strategy", "latest_valid")),
         "top_n": int(entry.get("top_n", defaults.get("top_n", 3))),
-        "scan_limit": int(entry.get("scan_limit", defaults.get("scan_limit", 60))),
+        "latest_n": int(raw_latest_n) if raw_latest_n is not None else None,
+        "views_n": int(raw_views_n) if raw_views_n is not None else None,
+        "min_views": int(entry.get("min_views", defaults.get("min_views", 0))),
+        "scan_limit": int(entry.get("scan_limit", defaults.get("scan_limit", 100))),
         "only_valid": bool(entry.get("only_valid", defaults.get("only_valid", True))),
         "exclude_keywords": list(
             entry.get("exclude_keywords", defaults.get("exclude_keywords", []))
@@ -384,6 +439,9 @@ def main() -> int:
                 top_n=q["top_n"],
                 only_valid=q["only_valid"],
                 exclude_keywords=q["exclude_keywords"],
+                min_views=q["min_views"],
+                latest_n=q["latest_n"],
+                views_n=q["views_n"],
             )
         except Exception as exc:
             print(f"  ! 搜索失败: {exc}")
@@ -418,7 +476,7 @@ def main() -> int:
                 "web_url": web_url,
             }
             selected_records.append(rec)
-            print(f"  + [{rec['view_total']} views] {rec['name']} -> {rec['import_url']}")
+            print(f"  + [{rec['updated_at']} | {rec['view_total']} views] {rec['name']} -> {rec['import_url']}")
 
             if item_id not in seen_ids:
                 seen_ids.add(item_id)

@@ -1,8 +1,9 @@
 {
   "defaults": {
     "search_type": "book-sources",
-    "strategy": "max_views_valid",
+    "strategy": "latest_valid",
     "top_n": 3,
+    "min_views": 0,
     "scan_limit": 100,
     "only_valid": true,
     "exclude_keywords": [
@@ -30,12 +31,14 @@
     "爱丽丝书屋",
     {
       "keyword": "禁忌书屋",
-      "top_n": 2,
-      "strategy": "max_views_valid"
+      "strategy": "hybrid_valid",
+      "latest_n": 2,
+      "views_n": 1
     },
     {
       "keyword": "一些皇叔书源",
       "search_type": "book-source-collections",
+      "strategy": "max_views_valid",
       "top_n": 1
     }
   ]

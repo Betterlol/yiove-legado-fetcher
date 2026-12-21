@@ -27,12 +27,17 @@ python fetch_yiove_sources.py -c my_config.json
 
 - `defaults`：全局默认规则
   - `search_type`：`book-sources`（单源）或 `book-source-collections`（合集）
-  - `strategy`：`max_views_valid`（最高浏览且有效）、`first_valid`（首个有效）、`latest_valid`（最新且有效）
-  - `top_n`：每个关键词保留前 N 条
+  - `strategy`：筛选策略（默认 **`latest_valid`**，因为小说站经常换域名或改版，历史高浏览老源更容易失效）
+    - `latest_valid`：按更新时间倒序取最新且有效的前 `top_n` 条（推荐默认）
+    - `hybrid_valid`：混合模式，同时取最新 `latest_n` 条 + 最高浏览 `views_n` 条并去重（未显式指定时按 `top_n` 自动平分，优先多给最新）
+    - `max_views_valid`：按浏览量倒序取最高且有效的前 `top_n` 条
+    - `first_valid`：保留搜索接口原始顺序取前 `top_n` 条有效源
+  - `top_n`：每个关键词保留前 N 条（`hybrid_valid` 模式下可用 `latest_n`、`views_n` 精细控制）
+  - `min_views`：最低浏览量过滤阈值（默认 `0` 不过滤）
   - `scan_limit`：每个关键词最多扫描多少条候选再排序
   - `only_valid`：是否仅保留标为有效（`is_valid=true`）的书源
   - `exclude_keywords`：排除标题/描述包含这些词的条目（如视频、套图、漫画等）
-- `keywords`：关键词列表，支持简写字符串 `"爱丽丝书屋"` 或对象 `{"keyword": "禁忌书屋", "top_n": 2, "strategy": "latest_valid"}` 单独覆盖默认规则。
+- `keywords`：关键词列表，支持简写字符串 `"爱丽丝书屋"` 或对象 `{"keyword": "禁忌书屋", "strategy": "hybrid_valid", "latest_n": 2, "views_n": 1}` 单独覆盖默认规则。
 - `output`：
   - `export_merged_json`：`true` 时额外生成 `output/merged_legado.json`，把所有选中的直链拉下来去重合并成单个文件，可直接传手机「本地导入」Legado。
   - `merged_group_name`：合并时统一追加的 Legado 书源分组名。
